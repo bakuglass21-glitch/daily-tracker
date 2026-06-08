@@ -1,0 +1,838 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Daily Tracker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #f7f7f6;
+  --surface: #ffffff;
+  --surface2: #f2f2f0;
+  --border: #e5e5e2;
+  --border2: #d4d4d0;
+  --text: #1a1a18;
+  --text2: #5c5c58;
+  --text3: #a0a09a;
+  --accent: #cc785c;
+  --accent-light: #faf0eb;
+  --pos: #2a7a50;
+  --pos-light: #eaf5ef;
+  --pos-mid: #9ecfb4;
+  --neg: #b83030;
+  --neg-light: #faeaea;
+  --neg-mid: #e0a8a8;
+  --blue: #3a6ea8;
+  --shadow: 0 1px 3px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.04);
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.06);
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-xs: 6px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+body { font-family: 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5; }
+
+/* HEADER */
+.header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0 18px; height: 52px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 200; box-shadow: var(--shadow-sm); }
+.header-logo { font-size: 14px; font-weight: 700; color: var(--text); display: flex; align-items: center; gap: 7px; letter-spacing: -0.01em; }
+.logo-dot { width: 7px; height: 7px; background: var(--accent); border-radius: 50%; }
+.header-date { font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
+
+/* TABS */
+.tabs { background: var(--surface); border-bottom: 1px solid var(--border); display: flex; }
+.tab { flex: 1; padding: 12px 4px 11px; text-align: center; font-size: 12px; font-weight: 500; color: var(--text3); cursor: pointer; border-bottom: 2px solid transparent; transition: color 0.15s, border-color 0.15s; user-select: none; }
+.tab.active { color: var(--text); border-bottom-color: var(--text); }
+
+/* LAYOUT */
+.page { display: none; padding: 14px; max-width: 540px; margin: 0 auto; padding-bottom: 40px; }
+.page.active { display: block; }
+.card { background: var(--surface); border-radius: var(--radius); padding: 16px; margin-bottom: 10px; box-shadow: var(--shadow); border: 1px solid var(--border); }
+.card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.card-title { font-size: 11px; font-weight: 700; color: var(--text2); letter-spacing: 0.07em; text-transform: uppercase; }
+
+/* ── CALENDAR ── */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.cal-month { font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+.cal-btn { width: 30px; height: 30px; border: 1px solid var(--border); background: var(--surface2); border-radius: var(--radius-xs); cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; color: var(--text2); transition: all 0.15s; }
+.cal-btn:hover { background: var(--text); color: #fff; border-color: var(--text); }
+
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-dow { text-align: center; font-size: 10px; font-weight: 700; color: var(--text3); padding: 4px 0 6px; letter-spacing: 0.03em; }
+.cal-dow.sun { color: var(--neg); opacity: 0.8; }
+.cal-dow.sat { color: var(--blue); opacity: 0.8; }
+
+/* Each calendar cell */
+.cal-cell {
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+  transition: all 0.12s;
+  border: 1.5px solid transparent;
+  background: var(--surface2);
+  padding: 4px 3px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-height: 52px;
+}
+.cal-cell:hover { border-color: var(--border2); background: #fff; }
+.cal-cell.today { border-color: var(--accent); background: var(--accent-light); }
+.cal-cell.selected { border-color: var(--text); background: var(--text); }
+.cal-cell.empty { background: transparent; border: none; cursor: default; pointer-events: none; }
+
+.cell-date {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text2);
+}
+.cal-cell.today .cell-date { color: var(--accent); }
+.cal-cell.selected .cell-date { color: #fff; }
+.cal-cell.sun .cell-date { color: var(--neg); }
+.cal-cell.sat .cell-date { color: var(--blue); }
+.cal-cell.selected .cell-date { color: #fff !important; }
+
+/* task blocks inside cell */
+.cell-tasks { display: flex; flex-direction: column; gap: 2px; width: 100%; }
+.cell-task-block {
+  height: 5px;
+  border-radius: 2px;
+  width: 100%;
+  opacity: 0.9;
+}
+/* avoid with diagonal stripe pattern */
+.cell-task-block.avoid-done {
+  background-repeating-linear-gradient(
+    135deg,
+    transparent,
+    transparent 2px,
+    rgba(255,255,255,0.4) 2px,
+    rgba(255,255,255,0.4) 4px
+  );
+}
+/* streak badge */
+.cell-streak {
+  font-size: 8px;
+  font-weight: 700;
+  background: var(--pos);
+  color: #fff;
+  border-radius: 100px;
+  padding: 1px 4px;
+  line-height: 1.5;
+  align-self: flex-end;
+}
+.cal-cell.selected .cell-streak { background: rgba(255,255,255,0.25); }
+
+/* condition dot on cell */
+.cell-condition {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  align-self: flex-end;
+}
+
+/* ── SUMMARY ── */
+.summary-date { font-size: 13px; font-weight: 700; margin-bottom: 10px; }
+.summary-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 10px; }
+.metric-box { background: var(--surface2); border-radius: var(--radius-sm); padding: 9px 10px; border: 1px solid var(--border); }
+.metric-val { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.2; }
+.metric-lbl { font-size: 10px; color: var(--text3); margin-top: 2px; }
+.weight-diff-inline { font-size: 11px; font-weight: 600; display: inline-block; margin-left: 3px; }
+.plus { color: var(--neg); } .minus { color: var(--blue); }
+
+/* condition display */
+.condition-display { display: flex; gap: 4px; margin-top: 2px; }
+.cond-pip { width: 14px; height: 6px; border-radius: 2px; background: var(--border); }
+.cond-pip.filled { background: var(--accent); }
+
+.task-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.task-chip { font-size: 11px; padding: 3px 9px; border-radius: 100px; font-weight: 500; border: 1px solid transparent; }
+.chip-pos-done { background: var(--pos-light); color: var(--pos); border-color: var(--pos-mid); }
+.chip-neg-done { background: var(--neg-light); color: var(--neg); border-color: var(--neg-mid); }
+.chip-undone { background: var(--surface2); color: var(--text3); border-color: var(--border); }
+
+/* ── RECORD ── */
+.record-date-bar { text-align: center; font-size: 13px; font-weight: 600; color: var(--text2); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 9px; margin-bottom: 10px; box-shadow: var(--shadow-sm); }
+
+.task-row { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: var(--radius-sm); margin-bottom: 6px; cursor: pointer; border: 1.5px solid var(--border); background: var(--surface2); transition: all 0.12s; user-select: none; }
+.task-row:active { transform: scale(0.99); }
+.task-row.pos-done { background: var(--pos-light); border-color: var(--pos-mid); }
+.task-row.neg-done { background: var(--neg-light); border-color: var(--neg-mid); }
+.task-check-box { width: 19px; height: 19px; border-radius: 5px; border: 1.5px solid var(--border2); display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 11px; transition: all 0.12s; background: var(--surface); }
+.task-row.pos-done .task-check-box { background: var(--pos); border-color: var(--pos); color: #fff; }
+.task-row.neg-done .task-check-box { background: var(--neg); border-color: var(--neg); color: #fff; }
+.task-color-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+.task-row-name { flex: 1; font-size: 13px; }
+.task-row.pos-done .task-row-name { color: var(--pos); }
+.task-row.neg-done .task-row-name { text-decoration: line-through; color: var(--text3); }
+.task-type-badge { font-size: 9px; font-weight: 700; padding: 2px 6px; border-radius: 100px; letter-spacing: 0.04em; white-space: nowrap; }
+.badge-pos { background: var(--pos-light); color: var(--pos); }
+.badge-neg { background: var(--neg-light); color: var(--neg); }
+
+/* condition selector */
+.condition-selector { display: flex; gap: 6px; }
+.cond-btn {
+  flex: 1;
+  padding: 8px 4px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border);
+  background: var(--surface2);
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.12s;
+  user-select: none;
+}
+.cond-btn .cond-emoji { font-size: 18px; display: block; line-height: 1.2; }
+.cond-btn .cond-label { font-size: 9px; color: var(--text3); display: block; margin-top: 2px; font-weight: 600; letter-spacing: 0.03em; }
+.cond-btn.selected { border-color: var(--accent); background: var(--accent-light); }
+.cond-btn.selected .cond-label { color: var(--accent); }
+
+/* form */
+.form-row { display: flex; align-items: center; gap: 9px; margin-bottom: 9px; }
+.form-label { font-size: 12px; color: var(--text2); min-width: 68px; font-weight: 500; }
+.form-input { flex: 1; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 8px 11px; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text); background: var(--surface2); transition: border-color 0.15s, background 0.15s; outline: none; }
+.form-input:focus { border-color: var(--text); background: #fff; }
+.form-input[type="range"] { padding: 4px 0; background: none; border: none; cursor: pointer; accent-color: var(--accent); }
+.range-val { font-size: 14px; font-weight: 700; color: var(--text); min-width: 30px; text-align: right; font-variant-numeric: tabular-nums; }
+.weight-diff-display { font-size: 12px; font-weight: 600; min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.diary-textarea { width: 100%; border: 1.5px solid var(--border); border-radius: var(--radius-sm); padding: 9px 11px; font-size: 13px; font-family: 'Noto Sans JP', sans-serif; color: var(--text); background: var(--surface2); resize: vertical; min-height: 72px; outline: none; transition: border-color 0.15s, background 0.15s; line-height: 1.6; }
+.diary-textarea:focus { border-color: var(--text); background: #fff; }
+.highlight-row { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.highlight-num { width: 20px; height: 20px; border-radius: 50%; background: var(--surface2); border: 1px solid var(--border2); font-size: 10px; font-weight: 700; color: var(--text3); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+/* save bar */
+.save-bar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--border); padding: 9px 14px; display: flex; gap: 8px; z-index: 150; box-shadow: 0 -4px 16px rgba(0,0,0,0.06); }
+
+/* ── GRAPHS ── */
+.range-toggle { display: flex; background: var(--surface2); border-radius: var(--radius-xs); padding: 3px; gap: 2px; border: 1px solid var(--border); }
+.range-btn { flex: 1; padding: 5px 6px; border-radius: 4px; font-size: 11px; font-weight: 600; text-align: center; cursor: pointer; transition: all 0.12s; color: var(--text2); user-select: none; }
+.range-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); border: 1px solid var(--border); }
+.chart-wrap { position: relative; height: 190px; }
+.stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-bottom: 10px; }
+.stat-cell { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 11px 9px; text-align: center; box-shadow: var(--shadow-sm); }
+.stat-val { font-size: 20px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat-lbl { font-size: 10px; color: var(--text3); margin-top: 3px; }
+
+/* AVOID streak summary card */
+.avoid-summary { margin-bottom: 10px; }
+.avoid-row { display: flex; align-items: center; justify-content: space-between; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface2); border: 1px solid var(--border); margin-bottom: 5px; }
+.avoid-name { font-size: 12px; font-weight: 500; flex: 1; }
+.avoid-stat { display: flex; align-items: center; gap: 10px; }
+.avoid-streak { font-size: 12px; font-weight: 700; color: var(--pos); font-variant-numeric: tabular-nums; }
+.avoid-total { font-size: 11px; color: var(--text3); font-variant-numeric: tabular-nums; }
+
+/* ── SETTINGS ── */
+.task-setting-row { display: flex; align-items: center; gap: 9px; padding: 9px 11px; border-radius: var(--radius-sm); margin-bottom: 6px; background: var(--surface2); border: 1.5px solid var(--border); }
+.color-swatch { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; border: 1.5px solid rgba(0,0,0,0.1); }
+input[type="color"] { width: 36px; height: 36px; border: 1.5px solid var(--border); border-radius: var(--radius-xs); cursor: pointer; padding: 2px; background: var(--surface2); }
+.type-toggle { display: flex; background: var(--surface2); border-radius: var(--radius-xs); border: 1.5px solid var(--border); overflow: hidden; }
+.type-btn { padding: 8px 10px; font-size: 11px; font-weight: 700; cursor: pointer; transition: all 0.12s; color: var(--text3); user-select: none; letter-spacing: 0.03em; }
+.type-btn.pos.active { background: var(--pos-light); color: var(--pos); }
+.type-btn.neg.active { background: var(--neg-light); color: var(--neg); }
+
+/* BUTTONS */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 9px 15px; border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; font-family: 'Noto Sans JP', sans-serif; cursor: pointer; border: none; transition: all 0.12s; user-select: none; }
+.btn-primary { background: var(--text); color: #fff; }
+.btn-primary:hover { background: #2e2e2c; }
+.btn-primary:active { transform: scale(0.98); }
+.btn-secondary { background: var(--surface2); color: var(--text2); border: 1.5px solid var(--border); }
+.btn-secondary:hover { border-color: var(--text); color: var(--text); }
+.btn-danger { background: var(--neg-light); color: var(--neg); border: 1.5px solid var(--neg-mid); }
+.btn-sm { padding: 6px 11px; font-size: 12px; }
+.btn-full { width: 100%; }
+
+/* TOAST */
+.toast { position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%) translateY(8px); background: var(--text); color: #fff; padding: 8px 18px; border-radius: 100px; font-size: 12px; font-weight: 500; opacity: 0; transition: all 0.22s; z-index: 500; pointer-events: none; white-space: nowrap; box-shadow: 0 4px 16px rgba(0,0,0,0.18); }
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+.empty-msg { text-align: center; color: var(--text3); font-size: 13px; padding: 18px 0; }
+.divider { height: 1px; background: var(--border); margin: 12px 0; }
+
+@media (max-width: 360px) {
+  .cal-cell { min-height: 46px; }
+  .cell-date { font-size: 10px; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-logo"><div class="logo-dot"></div>Daily Tracker</div>
+  <div class="header-date" id="headerDate"></div>
+</div>
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('calendar')">Calendar</div>
+  <div class="tab" onclick="switchTab('record')">Record</div>
+  <div class="tab" onclick="switchTab('graph')">Graph</div>
+  <div class="tab" onclick="switchTab('settings')">Settings</div>
+</div>
+
+<!-- ═══ CALENDAR ═══ -->
+<div class="page active" id="page-calendar">
+  <div class="card">
+    <div class="cal-nav">
+      <button class="cal-btn" onclick="changeMonth(-1)">‹</button>
+      <div class="cal-month" id="calMonthLabel"></div>
+      <button class="cal-btn" onclick="changeMonth(1)">›</button>
+    </div>
+    <div class="cal-grid" id="calGrid"></div>
+  </div>
+  <div class="card">
+    <div id="summaryEmpty" class="empty-msg">日付を選んでください</div>
+    <div id="summaryBody" style="display:none"></div>
+  </div>
+</div>
+
+<!-- ═══ RECORD ═══ -->
+<div class="page" id="page-record">
+  <div class="record-date-bar" id="recordDateBar"></div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Condition</div></div>
+    <div class="condition-selector" id="conditionSelector">
+      <div class="cond-btn" data-val="1" onclick="selectCondition(1,this)"><span class="cond-emoji">😴</span><span class="cond-label">辛い</span></div>
+      <div class="cond-btn" data-val="2" onclick="selectCondition(2,this)"><span class="cond-emoji">😔</span><span class="cond-label">低め</span></div>
+      <div class="cond-btn" data-val="3" onclick="selectCondition(3,this)"><span class="cond-emoji">😐</span><span class="cond-label">普通</span></div>
+      <div class="cond-btn" data-val="4" onclick="selectCondition(4,this)"><span class="cond-emoji">🙂</span><span class="cond-label">良い</span></div>
+      <div class="cond-btn" data-val="5" onclick="selectCondition(5,this)"><span class="cond-emoji">😄</span><span class="cond-label">絶好調</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Habits</div></div>
+    <div id="taskChecklist"><div class="empty-msg">Settings からタスクを追加してください</div></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Stress Level</div></div>
+    <div class="form-row">
+      <span class="form-label">ストレス</span>
+      <input type="range" class="form-input" id="stressInput" min="0" max="100" value="50" oninput="document.getElementById('stressVal').textContent=this.value">
+      <span class="range-val" id="stressVal">50</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Weight</div></div>
+    <div class="form-row">
+      <span class="form-label">体重 (kg)</span>
+      <input type="number" class="form-input" id="weightInput" step="0.1" placeholder="例: 60.5" oninput="calcWeightDiff()">
+      <span class="weight-diff-display" id="weightDiffDisplay"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Today's Highlights</div></div>
+    <div class="highlight-row"><div class="highlight-num">1</div><input type="text" class="form-input" id="h1" placeholder="今日うまくいったこと"></div>
+    <div class="highlight-row"><div class="highlight-num">2</div><input type="text" class="form-input" id="h2" placeholder="気づいたこと・成長"></div>
+    <div class="highlight-row"><div class="highlight-num">3</div><input type="text" class="form-input" id="h3" placeholder="感謝・良かったこと"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Note</div></div>
+    <textarea class="diary-textarea" id="diaryInput" placeholder="今日のメモ、気持ち、振り返りなど…"></textarea>
+  </div>
+
+  <div style="height:68px"></div>
+  <div class="save-bar">
+    <button class="btn btn-secondary btn-sm" onclick="switchTab('calendar')">← 戻る</button>
+    <button class="btn btn-primary btn-full" onclick="saveRecord()">Save</button>
+  </div>
+</div>
+
+<!-- ═══ GRAPH ═══ -->
+<div class="page" id="page-graph">
+  <div class="stats-grid" id="statsGrid"></div>
+
+  <div class="card avoid-summary" id="avoidSummaryCard" style="display:none">
+    <div class="card-header"><div class="card-title">Avoid — 連続記録</div></div>
+    <div id="avoidSummaryList"></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Stress</div>
+      <div class="range-toggle">
+        <div class="range-btn active" onclick="setRange('stress',10,this)">10日</div>
+        <div class="range-btn" onclick="setRange('stress',30,this)">1ヶ月</div>
+        <div class="range-btn" onclick="setRange('stress',365,this)">1年</div>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="stressChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Weight</div>
+      <div class="range-toggle">
+        <div class="range-btn active" onclick="setRange('weight',10,this)">10日</div>
+        <div class="range-btn" onclick="setRange('weight',30,this)">1ヶ月</div>
+        <div class="range-btn" onclick="setRange('weight',365,this)">1年</div>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="weightChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">Condition</div>
+      <div class="range-toggle">
+        <div class="range-btn active" onclick="setRange('condition',10,this)">10日</div>
+        <div class="range-btn" onclick="setRange('condition',30,this)">1ヶ月</div>
+        <div class="range-btn" onclick="setRange('condition',365,this)">1年</div>
+      </div>
+    </div>
+    <div class="chart-wrap"><canvas id="conditionChart"></canvas></div>
+  </div>
+</div>
+
+<!-- ═══ SETTINGS ═══ -->
+<div class="page" id="page-settings">
+  <div class="card">
+    <div class="card-header"><div class="card-title">Data Backup</div></div>
+    <div style="display:flex;gap:8px;margin-bottom:8px">
+      <button class="btn btn-secondary btn-full" onclick="exportData()">⬇ エクスポート（バックアップ）</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <label class="btn btn-secondary btn-full" style="cursor:pointer">
+        ⬆ インポート（復元）
+        <input type="file" accept=".json" id="importFile" style="display:none" onchange="importData(this)">
+      </label>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6">
+      定期的にエクスポートしておくと、キャッシュ削除などでデータが消えても復元できます。
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">基準体重</div></div>
+    <div class="form-row">
+      <span class="form-label">基準 (kg)</span>
+      <input type="number" class="form-input" id="baseWeightInput" step="0.1" placeholder="例: 60.0">
+      <button class="btn btn-primary btn-sm" onclick="saveBaseWeight()">保存</button>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:2px">記録時に基準との差分が表示されます</div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><div class="card-title">Habits</div></div>
+    <div id="taskSettingList"></div>
+    <div class="divider"></div>
+    <div style="font-size:12px;color:var(--text2);font-weight:600;margin-bottom:8px">新しい習慣を追加</div>
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center">
+      <input type="text" class="form-input" id="newTaskName" placeholder="タスク名">
+      <input type="color" id="newTaskColor" value="#2a7a50">
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="type-toggle" id="typeToggle">
+        <div class="type-btn pos active" onclick="setNewTaskType('pos',this)">✓ DO</div>
+        <div class="type-btn neg" onclick="setNewTaskType('neg',this)">✗ AVOID</div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="addTask()" style="white-space:nowrap">追加</button>
+    </div>
+    <div style="font-size:11px;color:var(--text3);margin-top:8px;line-height:1.6">
+      <b>DO</b> = やること（達成で緑）　<b>AVOID</b> = やめること（我慢できたら赤で記録）
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ── STATE ──
+let state = { tasks:[], records:{}, baseWeight:null };
+let curY, curM, selDate;
+let charts = { stress:null, weight:null, condition:null };
+let ranges = { stress:10, weight:10, condition:10 };
+let newTaskType = 'pos';
+let selectedCondition = 0;
+
+function loadState(){ try{ const s=localStorage.getItem('dt-v3'); if(s) state=JSON.parse(s); }catch(e){} if(!state.tasks) state.tasks=[]; if(!state.records) state.records={}; if(state.baseWeight===undefined) state.baseWeight=null; }
+function saveState(){ localStorage.setItem('dt-v3', JSON.stringify(state)); }
+
+// ── UTILS ──
+function dkey(y,m,d){ return `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`; }
+function selKey(){ return selDate ? dkey(selDate.y,selDate.m,selDate.d) : null; }
+function fmtDate(y,m,d){ const w=['日','月','火','水','木','金','土']; return `${y}年${m+1}月${d}日（${w[new Date(y,m,d).getDay()]}）`; }
+function showToast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2000); }
+
+// ── TABS ──
+function switchTab(tab){
+  ['calendar','record','graph','settings'].forEach((n,i)=>{
+    document.querySelectorAll('.tab')[i].classList.toggle('active',n===tab);
+    document.getElementById('page-'+n).classList.toggle('active',n===tab);
+  });
+  if(tab==='record') renderRecord();
+  if(tab==='graph') renderGraphs();
+  if(tab==='settings') renderSettings();
+}
+
+// ── STREAK ──
+function calcStreak(taskId, y, m, d){
+  let streak=0, dt=new Date(y,m,d);
+  while(streak<9999){
+    const k=dkey(dt.getFullYear(),dt.getMonth(),dt.getDate());
+    const rec=state.records[k];
+    if(rec&&rec.tasks&&rec.tasks[taskId]){ streak++; dt.setDate(dt.getDate()-1); } else break;
+  }
+  return streak;
+}
+function bestStreak(y,m,d){
+  let max=0;
+  state.tasks.forEach(t=>{ const s=calcStreak(t.id,y,m,d); if(s>max) max=s; });
+  return max;
+}
+// avoid: total days kept (task NOT done = kept for avoid)
+function avoidKept(taskId){
+  return Object.entries(state.records).filter(([k,r])=> r.tasks && r.tasks[taskId]).length;
+}
+// avoid streak: consecutive days where avoid task IS checked (user marked they avoided it)
+function avoidStreak(taskId){
+  return calcStreak(taskId, ...todayParts());
+}
+function todayParts(){ const n=new Date(); return [n.getFullYear(),n.getMonth(),n.getDate()]; }
+
+// ── CONDITION COLOR ──
+const COND_COLORS = ['','#d05858','#e0924a','#c8aa3a','#5a9e6a','#3a82c4'];
+
+// ── CALENDAR ──
+function renderCalendar(){
+  document.getElementById('calMonthLabel').textContent=`${curY}年 ${curM+1}月`;
+  const grid=document.getElementById('calGrid');
+  grid.innerHTML='';
+  [['日','sun'],['月',''],['火',''],['水',''],['木',''],['金',''],['土','sat']].forEach(([l,c])=>{
+    const el=document.createElement('div'); el.className='cal-dow'+(c?' '+c:''); el.textContent=l; grid.appendChild(el);
+  });
+  const firstDow=new Date(curY,curM,1).getDay();
+  const daysInM=new Date(curY,curM+1,0).getDate();
+  const today=new Date();
+
+  for(let i=0;i<firstDow;i++){ const el=document.createElement('div'); el.className='cal-cell empty'; grid.appendChild(el); }
+
+  for(let d=1;d<=daysInM;d++){
+    const dow=(firstDow+d-1)%7;
+    const isToday=today.getFullYear()===curY&&today.getMonth()===curM&&today.getDate()===d;
+    const isSel=selDate&&selDate.y===curY&&selDate.m===curM&&selDate.d===d;
+    const key=dkey(curY,curM,d);
+    const rec=state.records[key]||{};
+
+    const cell=document.createElement('div');
+    let cls='cal-cell';
+    if(dow===0) cls+=' sun'; if(dow===6) cls+=' sat';
+    if(isToday) cls+=' today'; if(isSel) cls+=' selected';
+    cell.className=cls;
+
+    // date number
+    const dn=document.createElement('div'); dn.className='cell-date'; dn.textContent=d; cell.appendChild(dn);
+
+    // task color blocks
+    if(state.tasks.length>0){
+      const tb=document.createElement('div'); tb.className='cell-tasks';
+      state.tasks.forEach(t=>{
+        if(rec.tasks&&rec.tasks[t.id]){
+          const bar=document.createElement('div');
+          bar.className='cell-task-block'+(t.type==='neg'?' avoid-done':'');
+          bar.style.background=t.color;
+          tb.appendChild(bar);
+        }
+      });
+      if(tb.children.length>0) cell.appendChild(tb);
+    }
+
+    // condition dot
+    if(rec.condition){
+      const dot=document.createElement('div');
+      dot.className='cell-condition';
+      dot.style.background=COND_COLORS[rec.condition];
+      cell.appendChild(dot);
+    }
+
+    // streak badge (best streak ≥ 3)
+    const bs=bestStreak(curY,curM,d);
+    if(bs>=3){
+      const badge=document.createElement('div'); badge.className='cell-streak'; badge.textContent=bs+'d'; cell.appendChild(badge);
+    }
+
+    cell.onclick=()=>selectDate(curY,curM,d);
+    grid.appendChild(cell);
+  }
+  renderSummary();
+}
+
+function selectDate(y,m,d){ selDate={y,m,d}; renderCalendar(); }
+function changeMonth(delta){ curM+=delta; if(curM<0){curM=11;curY--;} if(curM>11){curM=0;curY++;} renderCalendar(); }
+
+function renderSummary(){
+  const empty=document.getElementById('summaryEmpty');
+  const body=document.getElementById('summaryBody');
+  if(!selDate){ empty.style.display=''; body.style.display='none'; return; }
+  empty.style.display='none'; body.style.display='';
+  const key=selKey(); const rec=state.records[key]||{};
+  let html=`<div class="summary-date">${fmtDate(selDate.y,selDate.m,selDate.d)}</div>`;
+
+  // metrics row
+  html+='<div class="summary-metrics">';
+  // condition
+  if(rec.condition){
+    const emojis=['','😴','😔','😐','🙂','😄'];
+    const labels=['','辛い','低め','普通','良い','絶好調'];
+    html+=`<div class="metric-box"><div class="metric-val">${emojis[rec.condition]}</div><div class="metric-lbl">Condition · ${labels[rec.condition]}</div></div>`;
+  }
+  if(rec.stress!==undefined){
+    const s=rec.stress; const col=s<40?'var(--pos)':s<70?'var(--accent)':'var(--neg)';
+    html+=`<div class="metric-box"><div class="metric-val" style="color:${col}">${s}</div><div class="metric-lbl">Stress</div></div>`;
+  }
+  if(rec.weight){
+    let diffHtml='';
+    if(state.baseWeight){ const diff=(rec.weight-state.baseWeight).toFixed(1); const sign=diff>0?'+':''; const cls=diff>0?'plus':diff<0?'minus':''; diffHtml=`<span class="weight-diff-inline ${cls}">${sign}${diff}</span>`; }
+    html+=`<div class="metric-box"><div class="metric-val" style="color:var(--blue)">${rec.weight}${diffHtml}</div><div class="metric-lbl">Weight kg</div></div>`;
+  }
+  html+='</div>';
+
+  // tasks
+  if(state.tasks.length>0){
+    html+='<div class="task-chips">';
+    state.tasks.forEach(t=>{
+      const done=rec.tasks&&rec.tasks[t.id];
+      const streakStr=done?` · ${calcStreak(t.id,selDate.y,selDate.m,selDate.d)}d`:'';
+      const cls=done?(t.type==='neg'?'chip-neg-done':'chip-pos-done'):'chip-undone';
+      const icon=done?(t.type==='neg'?'✗':'✓'):'○';
+      html+=`<span class="task-chip ${cls}">${icon} ${t.name}${streakStr}</span>`;
+    });
+    html+='</div>';
+  }
+  // highlights
+  if(rec.highlights&&rec.highlights.some(h=>h)){
+    html+='<div style="margin-top:10px"><div style="font-size:10px;font-weight:700;color:var(--text3);letter-spacing:0.07em;text-transform:uppercase;margin-bottom:5px">Today\'s Highlights</div>';
+    rec.highlights.forEach((h,i)=>{ if(h) html+=`<div style="font-size:12px;color:var(--text2);padding:2px 0;display:flex;gap:7px"><span style="color:var(--text3)">${i+1}.</span>${h}</div>`; });
+    html+='</div>';
+  }
+  // diary
+  if(rec.diary) html+=`<div style="margin-top:10px;font-size:12px;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:9px 11px;line-height:1.6">${rec.diary.replace(/\n/g,'<br>')}</div>`;
+  html+=`<div style="margin-top:10px"><button class="btn btn-secondary btn-sm" onclick="switchTab('record')">✎ 編集</button></div>`;
+  body.innerHTML=html;
+}
+
+// ── CONDITION ──
+function selectCondition(val, el){
+  selectedCondition=val;
+  document.querySelectorAll('.cond-btn').forEach(b=>b.classList.remove('selected'));
+  el.classList.add('selected');
+}
+
+// ── RECORD ──
+function renderRecord(){
+  if(!selDate){ const n=new Date(); selDate={y:n.getFullYear(),m:n.getMonth(),d:n.getDate()}; }
+  const key=selKey(); const rec=state.records[key]||{};
+  document.getElementById('recordDateBar').textContent=fmtDate(selDate.y,selDate.m,selDate.d);
+
+  // condition
+  selectedCondition=rec.condition||0;
+  document.querySelectorAll('.cond-btn').forEach(b=>{ b.classList.toggle('selected', parseInt(b.dataset.val)===selectedCondition); });
+
+  const sv=rec.stress!==undefined?rec.stress:50;
+  document.getElementById('stressInput').value=sv;
+  document.getElementById('stressVal').textContent=sv;
+  document.getElementById('weightInput').value=rec.weight||'';
+  calcWeightDiff();
+  const hl=rec.highlights||['','',''];
+  document.getElementById('h1').value=hl[0]||'';
+  document.getElementById('h2').value=hl[1]||'';
+  document.getElementById('h3').value=hl[2]||'';
+  document.getElementById('diaryInput').value=rec.diary||'';
+
+  const cl=document.getElementById('taskChecklist');
+  if(state.tasks.length===0){ cl.innerHTML='<div class="empty-msg">Settings からタスクを追加してください</div>'; return; }
+  cl.innerHTML='';
+  state.tasks.forEach(t=>{
+    const done=rec.tasks&&rec.tasks[t.id];
+    const row=document.createElement('div');
+    let cls='task-row'; if(done) cls+=t.type==='neg'?' neg-done':' pos-done';
+    row.className=cls;
+    row.innerHTML=`<div class="task-check-box">${done?(t.type==='neg'?'✗':'✓'):''}</div><div class="task-color-dot" style="background:${t.color}"></div><div class="task-row-name">${t.name}</div><div class="task-type-badge ${t.type==='pos'?'badge-pos':'badge-neg'}">${t.type==='pos'?'DO':'AVOID'}</div>`;
+    row.onclick=()=>toggleTask(t.id);
+    cl.appendChild(row);
+  });
+}
+
+function toggleTask(id){
+  const key=selKey();
+  if(!state.records[key]) state.records[key]={tasks:{},stress:50,weight:null,condition:0,highlights:['','',''],diary:''};
+  if(!state.records[key].tasks) state.records[key].tasks={};
+  state.records[key].tasks[id]=!state.records[key].tasks[id];
+  saveState(); renderRecord();
+}
+
+function calcWeightDiff(){
+  const w=parseFloat(document.getElementById('weightInput').value);
+  const el=document.getElementById('weightDiffDisplay');
+  if(!w||!state.baseWeight){el.textContent='';return;}
+  const diff=(w-state.baseWeight).toFixed(1); const sign=diff>0?'+':'';
+  el.textContent=`${sign}${diff}kg`; el.className='weight-diff-display '+(diff>0?'plus':diff<0?'minus':'');
+}
+
+function saveRecord(){
+  const key=selKey();
+  if(!state.records[key]) state.records[key]={tasks:{},stress:50,weight:null,condition:0,highlights:['','',''],diary:''};
+  const r=state.records[key];
+  r.stress=parseInt(document.getElementById('stressInput').value);
+  const w=parseFloat(document.getElementById('weightInput').value); r.weight=w||null;
+  r.condition=selectedCondition;
+  r.highlights=[document.getElementById('h1').value.trim(),document.getElementById('h2').value.trim(),document.getElementById('h3').value.trim()];
+  r.diary=document.getElementById('diaryInput').value.trim();
+  saveState(); showToast('Saved ✓'); switchTab('calendar');
+}
+
+// ── GRAPHS ──
+const BASE_CHART_OPTS = {
+  responsive:true, maintainAspectRatio:false,
+  plugins:{legend:{display:false}},
+  elements:{point:{radius:3,hoverRadius:5}},
+  scales:{
+    y:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{color:'#a0a09a',font:{size:11},maxTicksLimit:5}},
+    x:{grid:{color:'rgba(0,0,0,0.04)'},ticks:{color:'#a0a09a',font:{size:10},maxTicksLimit:8}}
+  }
+};
+
+function getChartData(days){
+  const labels=[],sData=[],wData=[],cData=[];
+  const today=new Date();
+  for(let i=days-1;i>=0;i--){
+    const dt=new Date(today); dt.setDate(dt.getDate()-i);
+    const key=dkey(dt.getFullYear(),dt.getMonth(),dt.getDate());
+    labels.push(`${dt.getMonth()+1}/${dt.getDate()}`);
+    const rec=state.records[key]||{};
+    sData.push(rec.stress!==undefined?rec.stress:null);
+    wData.push(rec.weight||null);
+    cData.push(rec.condition||null);
+  }
+  return {labels,sData,wData,cData};
+}
+
+function setRange(type, days, btn){
+  btn.closest('.range-toggle').querySelectorAll('.range-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  ranges[type]=days;
+  if(type==='stress') rebuildChart('stress');
+  else if(type==='weight') rebuildChart('weight');
+  else rebuildChart('condition');
+}
+
+function rebuildChart(type){
+  if(charts[type]) charts[type].destroy();
+  const {labels,sData,wData,cData}=getChartData(ranges[type]);
+  if(type==='stress'){
+    charts.stress=new Chart(document.getElementById('stressChart'),{type:'line',data:{labels,datasets:[{data:sData,borderColor:'#cc785c',backgroundColor:'rgba(204,120,92,0.07)',borderWidth:2,tension:0.4,spanGaps:true,fill:true,pointRadius:3}]},options:{...BASE_CHART_OPTS,scales:{...BASE_CHART_OPTS.scales,y:{...BASE_CHART_OPTS.scales.y,min:0,max:100}}}});
+  } else if(type==='weight'){
+    const datasets=[{data:wData,borderColor:'#3a6ea8',backgroundColor:'rgba(58,110,168,0.07)',borderWidth:2,tension:0.4,spanGaps:true,fill:true,pointRadius:3}];
+    if(state.baseWeight) datasets.push({data:Array(ranges.weight).fill(state.baseWeight),borderColor:'#b83030',borderDash:[4,4],borderWidth:1.5,pointRadius:0,fill:false,tension:0,spanGaps:true});
+    charts.weight=new Chart(document.getElementById('weightChart'),{type:'line',data:{labels,datasets},options:{...BASE_CHART_OPTS,plugins:{legend:{display:false}}}});
+  } else {
+    charts.condition=new Chart(document.getElementById('conditionChart'),{type:'line',data:{labels,datasets:[{data:cData,borderColor:'#5a9e6a',backgroundColor:'rgba(90,158,106,0.08)',borderWidth:2,tension:0.4,spanGaps:true,fill:true,pointRadius:3}]},options:{...BASE_CHART_OPTS,scales:{...BASE_CHART_OPTS.scales,y:{...BASE_CHART_OPTS.scales.y,min:1,max:5,ticks:{...BASE_CHART_OPTS.scales.y.ticks,stepSize:1,callback:v=>['','😴','😔','😐','🙂','😄'][v]||v}}}}});
+  }
+}
+
+function renderGraphs(){
+  const allS=Object.values(state.records).filter(r=>r.stress!==undefined).map(r=>r.stress);
+  const allW=Object.values(state.records).filter(r=>r.weight).map(r=>r.weight);
+  const allC=Object.values(state.records).filter(r=>r.condition).map(r=>r.condition);
+  const recDays=Object.keys(state.records).length;
+  document.getElementById('statsGrid').innerHTML=`
+    <div class="stat-cell"><div class="stat-val">${allS.length?Math.round(allS.reduce((a,b)=>a+b,0)/allS.length):'--'}</div><div class="stat-lbl">平均Stress</div></div>
+    <div class="stat-cell"><div class="stat-val">${allW.length?allW[allW.length-1].toFixed(1):'--'}</div><div class="stat-lbl">最新体重 kg</div></div>
+    <div class="stat-cell"><div class="stat-val">${recDays}</div><div class="stat-lbl">記録日数</div></div>
+  `;
+
+  // AVOID summary
+  const avoidTasks=state.tasks.filter(t=>t.type==='neg');
+  const avoidCard=document.getElementById('avoidSummaryCard');
+  const avoidList=document.getElementById('avoidSummaryList');
+  if(avoidTasks.length>0){
+    avoidCard.style.display='';
+    avoidList.innerHTML='';
+    avoidTasks.forEach(t=>{
+      const streak=avoidStreak(t.id);
+      const total=avoidKept(t.id);
+      const row=document.createElement('div'); row.className='avoid-row';
+      row.innerHTML=`<div style="width:8px;height:8px;border-radius:50%;background:${t.color};margin-right:4px;flex-shrink:0"></div><div class="avoid-name">${t.name}</div><div class="avoid-stat"><div class="avoid-streak">🔥 ${streak}日連続</div><div class="avoid-total">計${total}日達成</div></div>`;
+      avoidList.appendChild(row);
+    });
+  } else { avoidCard.style.display='none'; }
+
+  rebuildChart('stress'); rebuildChart('weight'); rebuildChart('condition');
+}
+
+// ── SETTINGS ──
+function setNewTaskType(type,el){ newTaskType=type; document.querySelectorAll('#typeToggle .type-btn').forEach(b=>b.classList.remove('active')); el.classList.add('active'); }
+function renderSettings(){
+  document.getElementById('baseWeightInput').value=state.baseWeight||'';
+  const list=document.getElementById('taskSettingList');
+  if(state.tasks.length===0){list.innerHTML='<div class="empty-msg">タスクがありません</div>';return;}
+  list.innerHTML='';
+  state.tasks.forEach((t,i)=>{
+    const row=document.createElement('div'); row.className='task-setting-row';
+    row.innerHTML=`<div class="color-swatch" style="background:${t.color}"></div><div class="task-type-badge ${t.type==='pos'?'badge-pos':'badge-neg'}">${t.type==='pos'?'DO':'AVOID'}</div><div style="flex:1;font-size:13px">${t.name}</div><button class="btn btn-danger btn-sm" onclick="deleteTask(${i})">削除</button>`;
+    list.appendChild(row);
+  });
+}
+function saveBaseWeight(){ const v=parseFloat(document.getElementById('baseWeightInput').value); state.baseWeight=v||null; saveState(); showToast('基準体重を保存しました'); }
+function addTask(){
+  const name=document.getElementById('newTaskName').value.trim();
+  const color=document.getElementById('newTaskColor').value;
+  if(!name){showToast('タスク名を入力してください');return;}
+  state.tasks.push({id:Date.now().toString(),name,color,type:newTaskType});
+  saveState(); document.getElementById('newTaskName').value='';
+  renderSettings(); showToast('追加しました ✓');
+}
+function deleteTask(i){
+  if(!confirm(`「${state.tasks[i].name}」を削除しますか？`))return;
+  const id=state.tasks[i].id; state.tasks.splice(i,1);
+  Object.values(state.records).forEach(r=>{if(r.tasks)delete r.tasks[id];});
+  saveState(); renderSettings(); showToast('削除しました');
+}
+
+// ── BACKUP / RESTORE ──
+function exportData(){
+  const json = JSON.stringify(state, null, 2);
+  const blob = new Blob([json], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const now = new Date();
+  const stamp = `${now.getFullYear()}${String(now.getMonth()+1).padStart(2,'0')}${String(now.getDate()).padStart(2,'0')}`;
+  a.href = url; a.download = `daily-tracker-backup-${stamp}.json`;
+  a.click(); URL.revokeObjectURL(url);
+  showToast('バックアップを保存しました ✓');
+}
+
+function importData(input){
+  const file = input.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      if(!data.tasks || !data.records) throw new Error('invalid');
+      if(!confirm(`データを復元します。\n現在のデータは上書きされます。よろしいですか？`)) return;
+      state = data; saveState();
+      renderCalendar(); renderSettings();
+      showToast('復元しました ✓');
+    } catch(err) {
+      alert('ファイルの読み込みに失敗しました。正しいバックアップファイルか確認してください。');
+    }
+    input.value = '';
+  };
+  reader.readAsText(file);
+}
+
+// ── INIT ──
+function init(){
+  loadState();
+  const n=new Date(); curY=n.getFullYear(); curM=n.getMonth();
+  selDate={y:n.getFullYear(),m:n.getMonth(),d:n.getDate()};
+  document.getElementById('headerDate').textContent=`${n.getFullYear()}.${String(n.getMonth()+1).padStart(2,'0')}.${String(n.getDate()).padStart(2,'0')}`;
+  renderCalendar();
+}
+init();
+</script>
+</body>
+</html>
